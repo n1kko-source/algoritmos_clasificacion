@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { QRCodeSVG } from "qrcode.react";
+import { Mando } from "@/components/Mando";
 import { SlideBody } from "@/components/SlideBody";
 import { slides } from "@/lib/slides";
 
@@ -23,8 +25,25 @@ function ExpandIcon() {
 }
 
 export function Presentation() {
+  const [role, setRole] = useState<"desk" | "phone" | null>(null);
+
+  useEffect(() => {
+    const phone = window.matchMedia("(pointer: coarse)").matches && window.matchMedia("(max-width: 900px)").matches;
+    setRole(phone ? "phone" : "desk");
+  }, []);
+
+  if (role === "phone") return <Mando />;
+  if (role !== "desk") return <div className="h-screen w-screen bg-[#F3F6F9]" />;
+  return <Desk />;
+}
+
+function Desk() {
   const [nav, setNav] = useState<Nav>({ index: 0, step: 0, dir: 1 });
   const [full, setFull] = useState(false);
+  const [linked, setLinked] = useState(false);
+  const [mandoUrl, setMandoUrl] = useState<string | null>(null);
+  const nextRef = useRef<() => void>(() => undefined);
+  const prevRef = useRef<() => void>(() => undefined);
 
   const next = useCallback(() => {
     setNav((current) => {
@@ -46,6 +65,9 @@ export function Presentation() {
     });
   }, []);
 
+  nextRef.current = next;
+  prevRef.current = prev;
+
   const toggleFull = useCallback(() => {
     if (document.fullscreenElement) {
       void document.exitFullscreen();
@@ -58,6 +80,73 @@ export function Presentation() {
     const sync = () => setFull(Boolean(document.fullscreenElement));
     document.addEventListener("fullscreenchange", sync);
     return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    void fetch("/api/sala", {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        tipo: "presentacion",
+        index: nav.index,
+        step: nav.step,
+        title: slides[nav.index].title,
+        total: slides.length,
+      }),
+    }).catch(() => undefined);
+    return () => ctrl.abort();
+  }, [nav.index, nav.step]);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    let lastId = -1;
+    const run = async () => {
+      while (!ctrl.signal.aborted) {
+        try {
+          const res = await fetch(`/api/sala?canal=comandos&since=${lastId}`, { signal: ctrl.signal, cache: "no-store" });
+          if (!res.ok) throw new Error("sala");
+          const data = (await res.json()) as { commands?: { id: number; cmd: "next" | "prev" }[]; latest?: number; mando?: boolean };
+          if (ctrl.signal.aborted) return;
+          setLinked(Boolean(data.mando));
+          if (lastId < 0) {
+            lastId = data.latest ?? 0;
+            continue;
+          }
+          for (const item of data.commands ?? []) {
+            lastId = item.id;
+            if (item.cmd === "next") nextRef.current();
+            else prevRef.current();
+          }
+          if (typeof data.latest === "number" && data.latest > lastId) lastId = data.latest;
+        } catch {
+          if (ctrl.signal.aborted) return;
+          await new Promise((resolve) => window.setTimeout(resolve, 800));
+        }
+      }
+    };
+    void run();
+    return () => ctrl.abort();
+  }, []);
+
+  useEffect(() => {
+    const host = window.location.hostname;
+    if (host !== "localhost" && host !== "127.0.0.1") {
+      setMandoUrl(`${window.location.origin}/mando`);
+      return;
+    }
+    const ctrl = new AbortController();
+    void fetch("/api/host", { signal: ctrl.signal, cache: "no-store" })
+      .then((res) => res.json())
+      .then((data: { ips?: string[] }) => {
+        const ip = data.ips?.[0];
+        if (!ip) return;
+        const port = window.location.port ? `:${window.location.port}` : "";
+        setMandoUrl(`http://${ip}${port}/mando`);
+      })
+      .catch(() => undefined);
+    return () => ctrl.abort();
   }, []);
 
   useEffect(() => {
@@ -136,6 +225,16 @@ export function Presentation() {
           <ExpandIcon />
           Presentar
         </button>
+      )}
+      {linked || !mandoUrl ? null : (
+        <aside className="fixed bottom-4 left-1/2 z-20 w-[min(92vw,300px)] -translate-x-1/2 rounded-2xl bg-white px-4 py-3 text-[#1A2332] shadow-[0_10px_30px_rgba(26,35,50,0.16)]">
+          <p className="text-[15px] font-semibold">Mando del celular</p>
+          <p className="mt-1 text-[13px] leading-snug text-[#3E4C5C]">Escanea con el celular, en la misma red Wi-Fi. Los botones mueven esta pantalla.</p>
+          <div className="mt-3 flex justify-center rounded-xl bg-white">
+            <QRCodeSVG value={mandoUrl} size={148} bgColor="#ffffff" fgColor="#1A2332" level="M" />
+          </div>
+          <p className="mt-2 break-all text-center text-[12px] text-[#3E4C5C]">{mandoUrl}</p>
+        </aside>
       )}
     </div>
   );

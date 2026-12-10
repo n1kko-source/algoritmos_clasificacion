@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { DataConnection } from "peerjs";
+import { useEffect, useState } from "react";
 
 type RemoteState = {
   index: number;
@@ -9,16 +8,15 @@ type RemoteState = {
   title: string;
 };
 
-function isState(data: unknown): data is RemoteState {
+function isState(data: unknown): data is RemoteState & { seq: number; published: boolean } {
   if (!data || typeof data !== "object") return false;
   const row = data as Record<string, unknown>;
-  return typeof row.index === "number" && typeof row.total === "number" && typeof row.title === "string";
+  return typeof row.index === "number" && typeof row.total === "number" && typeof row.title === "string" && typeof row.seq === "number";
 }
 
 export function Mando() {
   const [state, setState] = useState<RemoteState | null>(null);
-  const [missingSala, setMissingSala] = useState(false);
-  const connRef = useRef<DataConnection | null>(null);
+  const [waiting, setWaiting] = useState(true);
 
   useEffect(() => {
     let lock: WakeLockSentinel | null = null;
@@ -41,49 +39,44 @@ export function Mando() {
   }, []);
 
   useEffect(() => {
-    const sala = new URLSearchParams(window.location.search).get("sala");
-    if (!sala) {
-      setMissingSala(true);
-      return;
-    }
-    let dead = false;
-    let peer: { destroy: () => void } | null = null;
-
-    (async () => {
-      const { default: Peer } = await import("peerjs");
-      if (dead) return;
-      const created = new Peer();
-      peer = created;
-      let tries = 0;
-      const connect = () => {
-        if (dead || tries >= 4) return;
-        tries += 1;
-        const conn = created.connect(sala, { reliable: true });
-        connRef.current = conn;
-        conn.on("data", (data: unknown) => {
-          if (isState(data)) setState(data);
-        });
-        conn.on("error", () => {
-          window.setTimeout(connect, 700);
-        });
-      };
-      created.on("open", connect);
-    })();
-
-    return () => {
-      dead = true;
-      peer?.destroy();
+    const ctrl = new AbortController();
+    let seq = -1;
+    const run = async () => {
+      while (!ctrl.signal.aborted) {
+        try {
+          const res = await fetch(`/api/sala?canal=estado&after=${seq}`, { signal: ctrl.signal, cache: "no-store" });
+          if (!res.ok) throw new Error("sala");
+          const data: unknown = await res.json();
+          if (ctrl.signal.aborted || !isState(data)) continue;
+          seq = data.seq;
+          if (data.published && data.total > 0) {
+            setState({ index: data.index, total: data.total, title: data.title });
+            setWaiting(false);
+          } else {
+            setState(null);
+            setWaiting(true);
+          }
+        } catch {
+          if (ctrl.signal.aborted) return;
+          await new Promise((resolve) => window.setTimeout(resolve, 800));
+        }
+      }
     };
+    void run();
+    return () => ctrl.abort();
   }, []);
 
   const send = (command: "next" | "prev") => {
-    const conn = connRef.current;
-    if (conn?.open) conn.send(command);
+    void fetch("/api/sala", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ tipo: "mando", orden: command }),
+    });
   };
 
   const total = state?.total ?? 0;
   const n = state ? state.index + 1 : 0;
-  const title = state?.title ?? (missingSala ? "Sin sala" : "Conectando");
+  const title = state?.title ?? (waiting ? "Abre la presentación en el computador" : "Conectando");
   const progress = total > 0 ? (n / total) * 100 : 0;
 
   return (
