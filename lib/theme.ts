@@ -1,0 +1,11 @@
+export const INK = "#1A2332";
+export const PAPER = "#F3F6F9";
+export const STONE = "#8B97A6";
+export const STONE_SOFT = "#B7C0CB";
+export const MUTED = "#3E4C5C";
+export const WORSE = "#B91C1C";
+export const BETTER = "#0F766E";
+export const GLASS = "#B45309";
+export const WISCONSIN = "#0F766E";
+export const AMES = "#6D28D9";
+export const GRID = "#E4E9EF";
