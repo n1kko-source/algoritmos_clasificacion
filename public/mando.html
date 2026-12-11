@@ -44,37 +44,35 @@
   <button id="prev" type="button">Anterior</button>
   <button id="next" type="button">Siguiente</button>
   <script>
-    var lastSent = 0;
-    var base = location.port === "3010" ? "" : "http://" + location.hostname + ":3010";
+    var announced = false;
 
     function setStatus(text) {
       document.getElementById("status").textContent = text;
     }
 
-    function send(command, minGap) {
-      var now = Date.now();
-      if (now - lastSent < minGap) return;
-      lastSent = now;
-      fetch(base + "/" + command, { method: "POST", mode: "cors", cache: "no-store" })
+    function send(command) {
+      announced = true;
+      fetch("/" + command, { method: "POST", cache: "no-store" })
         .then(function (res) { setStatus(res.ok || res.status === 204 ? "Enviado" : "No llegó"); })
         .catch(function () { setStatus("Sin conexión con el computador"); });
     }
 
     function bind(id, command) {
-      var button = document.getElementById(id);
-      button.addEventListener("pointerdown", function (event) {
-        event.preventDefault();
-        send(command, 60);
+      document.getElementById(id).addEventListener("click", function () {
+        send(command);
       });
-      button.addEventListener("click", function () { send(command, 400); });
     }
 
     bind("prev", "prev");
     bind("next", "next");
 
-    fetch(base + "/health", { cache: "no-store" })
-      .then(function (res) { setStatus(res.ok ? "Listo" : "Sin conexión con el computador"); })
-      .catch(function () { setStatus("Sin conexión con el computador"); });
+    fetch("/health", { cache: "no-store" })
+      .then(function (res) {
+        if (!announced) setStatus(res.ok ? "Listo" : "Sin conexión con el computador");
+      })
+      .catch(function () {
+        if (!announced) setStatus("Sin conexión con el computador");
+      });
   </script>
 </body>
 </html>

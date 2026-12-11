@@ -9,6 +9,26 @@ import { slides } from "@/lib/slides";
 
 type Nav = { index: number; step: number; dir: number };
 
+let openDeck: EventSource | null = null;
+
+function connectDeck(onCommand: (command: string) => void, onStatus: (open: boolean) => void) {
+  openDeck?.close();
+  const source = new EventSource("/events");
+  openDeck = source;
+  source.onopen = () => onStatus(true);
+  source.onerror = () => onStatus(false);
+  source.onmessage = (event) => {
+    if (openDeck !== source) return;
+    onCommand(String(event.data));
+  };
+  return source;
+}
+
+function releaseDeck(source: EventSource | null) {
+  source?.close();
+  if (source && openDeck === source) openDeck = null;
+}
+
 function ExpandIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden className="mr-2 inline-block align-[-3px]">
@@ -40,7 +60,7 @@ export function Presentation() {
 function Desk() {
   const [nav, setNav] = useState<Nav>({ index: 0, step: 0, dir: 1 });
   const [full, setFull] = useState(false);
-  const [linked, setLinked] = useState(false);
+  const [listening, setListening] = useState(false);
   const [mandoUrl, setMandoUrl] = useState<string | null>(null);
   const nextRef = useRef<() => void>(() => undefined);
   const prevRef = useRef<() => void>(() => undefined);
@@ -83,32 +103,31 @@ function Desk() {
   }, []);
 
   useEffect(() => {
-    let stopped = false;
-    const pageHost = window.location.hostname;
-    const relayHost = pageHost === "localhost" || pageHost === "127.0.0.1" ? "127.0.0.1" : pageHost;
-    const relay = `http://${relayHost}:3010`;
-    const source = new EventSource(`${relay}/events`);
-    source.onmessage = (event) => {
-      if (event.data === "next") nextRef.current();
-      else if (event.data === "prev") prevRef.current();
-      setLinked(true);
-    };
-    const askHost = () => {
-      if (stopped) return;
-      void fetch(`${relay}/host`, { cache: "no-store" })
-        .then((res) => res.json())
-        .then((data: { url?: string | null }) => {
-          if (data.url) setMandoUrl(data.url);
-          else window.setTimeout(askHost, 1500);
+    let alive = true;
+    let source: EventSource | null = null;
+    const timer = window.setTimeout(() => {
+      if (!alive) return;
+      source = connectDeck(
+        (command) => {
+          if (!alive) return;
+          if (command === "next") nextRef.current();
+          else if (command === "prev") prevRef.current();
+        },
+        (open) => {
+          if (alive) setListening(open);
+        },
+      );
+      void fetch("/host", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { url?: string | null } | null) => {
+          if (alive && data?.url) setMandoUrl(data.url);
         })
-        .catch(() => {
-          if (!stopped) window.setTimeout(askHost, 1500);
-        });
-    };
-    askHost();
+        .catch(() => undefined);
+    }, 0);
     return () => {
-      stopped = true;
-      source.close();
+      alive = false;
+      window.clearTimeout(timer);
+      releaseDeck(source);
     };
   }, []);
 
@@ -189,16 +208,18 @@ function Desk() {
           Presentar
         </button>
       )}
-      {linked || !mandoUrl ? null : (
-        <aside className="fixed bottom-4 left-1/2 z-20 w-[min(92vw,300px)] -translate-x-1/2 rounded-2xl bg-white px-4 py-3 text-[#1A2332] shadow-[0_10px_30px_rgba(26,35,50,0.16)]">
-          <p className="text-[15px] font-semibold">Mando del celular</p>
-          <p className="mt-1 text-[13px] leading-snug text-[#3E4C5C]">Ábrela en el celular, en la misma red Wi-Fi. Si la escribes a mano, usa la dirección de abajo.</p>
-          <div className="mt-3 flex justify-center rounded-xl bg-white">
-            <QRCodeSVG value={mandoUrl} size={148} bgColor="#ffffff" fgColor="#1A2332" level="M" />
-          </div>
-          <p className="mt-2 break-all text-center text-[16px] font-semibold">{mandoUrl}</p>
-        </aside>
-      )}
+      <aside className="fixed bottom-4 left-4 z-20 w-[min(92vw,300px)] rounded-2xl bg-white px-4 py-3 text-[#1A2332] shadow-[0_10px_30px_rgba(26,35,50,0.16)]">
+        <p className="text-[15px] font-semibold">{listening ? "Mando escuchando" : "Mando desconectado"}</p>
+        {mandoUrl ? (
+          <>
+            <p className="mt-1 text-[13px] leading-snug text-[#3E4C5C]">Ábrela en el celular, en la misma red Wi-Fi.</p>
+            <div className="mt-3 flex justify-center rounded-xl bg-white">
+              <QRCodeSVG value={mandoUrl} size={148} bgColor="#ffffff" fgColor="#1A2332" level="M" />
+            </div>
+            <p className="mt-2 break-all text-center text-[16px] font-semibold">{mandoUrl}</p>
+          </>
+        ) : null}
+      </aside>
     </div>
   );
 }
