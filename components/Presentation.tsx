@@ -80,8 +80,10 @@ export function Presentation() {
 function Desk() {
   const [nav, setNav] = useState<Nav>({ index: 0, step: 0, dir: 1 });
   const [full, setFull] = useState(false);
-  const [listening, setListening] = useState(false);
   const [mandoUrl, setMandoUrl] = useState<string | null>(null);
+  const [qrSlide, setQrSlide] = useState(0);
+  const [qrHold, setQrHold] = useState<boolean | null>(null);
+  const toggleQrRef = useRef<() => void>(() => undefined);
   const nextRef = useRef<() => void>(() => undefined);
   const prevRef = useRef<() => void>(() => undefined);
 
@@ -108,6 +110,16 @@ function Desk() {
   nextRef.current = next;
   prevRef.current = prev;
 
+  if (nav.index !== qrSlide) {
+    setQrSlide(nav.index);
+    setQrHold(null);
+  }
+
+  const qrOpen = nav.index === qrSlide ? (qrHold ?? nav.index === 0) : nav.index === 0;
+  toggleQrRef.current = () => {
+    setQrHold((hold) => !(hold ?? nav.index === 0));
+  };
+
   const toggleFull = useCallback(() => {
     if (document.fullscreenElement) {
       void document.exitFullscreen();
@@ -125,18 +137,7 @@ function Desk() {
   useEffect(() => {
     let alive = true;
     let source: EventSource | null = null;
-    let failTimer = 0;
     setMandoUrl(`${window.location.origin}/mando.html`);
-    const markOpen = () => {
-      window.clearTimeout(failTimer);
-      if (alive) setListening(true);
-    };
-    const markClosed = () => {
-      window.clearTimeout(failTimer);
-      failTimer = window.setTimeout(() => {
-        if (alive) setListening(false);
-      }, 2500);
-    };
     const timer = window.setTimeout(() => {
       void (async () => {
         if (!alive) return;
@@ -158,17 +159,13 @@ function Desk() {
             if (command === "next") nextRef.current();
             else if (command === "prev") prevRef.current();
           },
-          (open) => {
-            if (open) markOpen();
-            else markClosed();
-          },
+          () => undefined,
         );
       })();
     }, 0);
     return () => {
       alive = false;
       window.clearTimeout(timer);
-      window.clearTimeout(failTimer);
       releaseDeck(source);
     };
   }, []);
@@ -184,6 +181,9 @@ function Desk() {
       } else if (event.key === "f" || event.key === "F") {
         event.preventDefault();
         toggleFull();
+      } else if ((event.key === "q" || event.key === "Q") && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        toggleQrRef.current();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -239,6 +239,22 @@ function Desk() {
             )}
           </motion.div>
         </AnimatePresence>
+        {qrOpen && mandoUrl ? (
+          <aside
+            aria-label="Mando"
+            className="absolute bottom-[1.2cqw] right-[1.2cqw] z-20 w-[7.6cqw] rounded-[0.45cqw] bg-white p-[0.38cqw] shadow-[0_4px_14px_rgba(26,35,50,0.14)]"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <QRCodeSVG
+              value={mandoUrl}
+              size={96}
+              bgColor="#ffffff"
+              fgColor="#1A2332"
+              level="M"
+              className="block h-auto w-full"
+            />
+          </aside>
+        ) : null}
       </div>
       {full ? null : (
         <button
@@ -250,18 +266,6 @@ function Desk() {
           Presentar
         </button>
       )}
-      <aside className="fixed bottom-4 left-4 z-20 w-[min(92vw,300px)] rounded-2xl bg-white px-4 py-3 text-[#1A2332] shadow-[0_10px_30px_rgba(26,35,50,0.16)]">
-        <p className="text-[15px] font-semibold">{listening ? "Mando escuchando" : "Mando desconectado"}</p>
-        {mandoUrl ? (
-          <>
-            <p className="mt-1 text-[13px] leading-snug text-[#3E4C5C]">Ábrela en el celular.</p>
-            <div className="mt-3 flex justify-center rounded-xl bg-white">
-              <QRCodeSVG value={mandoUrl} size={148} bgColor="#ffffff" fgColor="#1A2332" level="M" />
-            </div>
-            <p className="mt-2 break-all text-center text-[16px] font-semibold">{mandoUrl}</p>
-          </>
-        ) : null}
-      </aside>
     </div>
   );
 }

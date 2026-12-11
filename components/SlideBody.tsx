@@ -104,7 +104,7 @@ function Cover() {
       <img
         src="/portada-fondo.png"
         alt=""
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+        className="pointer-events-none absolute inset-0 h-full w-full translate-x-[12%] object-cover object-left"
       />
       <div className="relative z-10 flex h-full max-w-[46%] flex-col justify-center pl-[5.2cqw]">
         <p className="text-[1.15cqw] font-semibold uppercase tracking-[0.22em] text-[#3E4C5C]" style={lift}>
