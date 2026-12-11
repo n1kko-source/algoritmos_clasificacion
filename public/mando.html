@@ -39,7 +39,7 @@
 <body>
   <header>
     <h1>Mando</h1>
-    <p id="status">Conectando con el computador…</p>
+    <p id="status">Conectando…</p>
   </header>
   <button id="prev" type="button">Anterior</button>
   <button id="next" type="button">Siguiente</button>
@@ -52,9 +52,15 @@
 
     function send(command) {
       announced = true;
-      fetch("/" + command, { method: "POST", cache: "no-store" })
-        .then(function (res) { setStatus(res.ok || res.status === 204 ? "Enviado" : "No llegó"); })
-        .catch(function () { setStatus("Sin conexión con el computador"); });
+      fetch("/api/mando", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orden: command }),
+        cache: "no-store",
+      })
+        .then(function (res) { return res.json().then(function (data) { return { ok: res.ok && data.ok }; }, function () { return { ok: false }; }); })
+        .then(function (result) { setStatus(result.ok ? "Enviado" : "No llegó"); })
+        .catch(function () { setStatus("Sin conexión"); });
     }
 
     function bind(id, command) {
@@ -66,12 +72,13 @@
     bind("prev", "prev");
     bind("next", "next");
 
-    fetch("/health", { cache: "no-store" })
-      .then(function (res) {
-        if (!announced) setStatus(res.ok ? "Listo" : "Sin conexión con el computador");
+    fetch("/api/mando", { cache: "no-store" })
+      .then(function (res) { return res.json().then(function (data) { return { ok: res.ok && data.ok }; }, function () { return { ok: false }; }); })
+      .then(function (result) {
+        if (!announced) setStatus(result.ok ? "Listo" : "Sin conexión");
       })
       .catch(function () {
-        if (!announced) setStatus("Sin conexión con el computador");
+        if (!announced) setStatus("Sin conexión");
       });
   </script>
 </body>

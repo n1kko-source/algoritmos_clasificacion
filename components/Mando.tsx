@@ -24,7 +24,12 @@ export function Mando() {
   }, []);
 
   const send = (command: "next" | "prev") => {
-    void fetch(`/${command}`, { method: "POST", cache: "no-store" }).catch(() => undefined);
+    void fetch("/api/mando", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orden: command }),
+      cache: "no-store",
+    }).catch(() => undefined);
   };
 
   const title = "Mando";

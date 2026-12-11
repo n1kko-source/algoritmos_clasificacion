@@ -10,16 +10,36 @@ import { slides } from "@/lib/slides";
 type Nav = { index: number; step: number; dir: number };
 
 let openDeck: EventSource | null = null;
+let appliedSeq = 0;
 
-function connectDeck(onCommand: (command: string) => void, onStatus: (open: boolean) => void) {
+function connectDeck(
+  since: number,
+  onCommand: (command: string) => void,
+  onStatus: (open: boolean) => void,
+) {
   openDeck?.close();
-  const source = new EventSource("/events");
+  const source = new EventSource(`/api/mando/events?since=${since}`);
   openDeck = source;
-  source.onopen = () => onStatus(true);
-  source.onerror = () => onStatus(false);
+  source.onopen = () => {
+    if (openDeck === source) onStatus(true);
+  };
+  source.onerror = () => {
+    if (openDeck === source) onStatus(false);
+  };
   source.onmessage = (event) => {
     if (openDeck !== source) return;
-    onCommand(String(event.data));
+    let seq = Number.NaN;
+    let command = "";
+    try {
+      const data = JSON.parse(String(event.data)) as { seq?: unknown; cmd?: unknown };
+      seq = Number(data.seq);
+      command = String(data.cmd ?? "");
+    } catch {
+      return;
+    }
+    if (!Number.isFinite(seq) || seq <= appliedSeq) return;
+    appliedSeq = seq;
+    if (command === "next" || command === "prev") onCommand(command);
   };
   return source;
 }
@@ -105,28 +125,50 @@ function Desk() {
   useEffect(() => {
     let alive = true;
     let source: EventSource | null = null;
+    let failTimer = 0;
+    setMandoUrl(`${window.location.origin}/mando.html`);
+    const markOpen = () => {
+      window.clearTimeout(failTimer);
+      if (alive) setListening(true);
+    };
+    const markClosed = () => {
+      window.clearTimeout(failTimer);
+      failTimer = window.setTimeout(() => {
+        if (alive) setListening(false);
+      }, 2500);
+    };
     const timer = window.setTimeout(() => {
-      if (!alive) return;
-      source = connectDeck(
-        (command) => {
-          if (!alive) return;
-          if (command === "next") nextRef.current();
-          else if (command === "prev") prevRef.current();
-        },
-        (open) => {
-          if (alive) setListening(open);
-        },
-      );
-      void fetch("/host", { cache: "no-store" })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data: { url?: string | null } | null) => {
-          if (alive && data?.url) setMandoUrl(data.url);
-        })
-        .catch(() => undefined);
+      void (async () => {
+        if (!alive) return;
+        let since = appliedSeq;
+        try {
+          const res = await fetch("/api/mando", { cache: "no-store" });
+          const data = (await res.json()) as { ok?: boolean; seq?: unknown };
+          const seq = Number(data.seq);
+          if (res.ok && data.ok && Number.isFinite(seq) && seq > since) since = seq;
+        } catch {
+          since = appliedSeq;
+        }
+        if (!alive) return;
+        if (since > appliedSeq) appliedSeq = since;
+        source = connectDeck(
+          appliedSeq,
+          (command) => {
+            if (!alive) return;
+            if (command === "next") nextRef.current();
+            else if (command === "prev") prevRef.current();
+          },
+          (open) => {
+            if (open) markOpen();
+            else markClosed();
+          },
+        );
+      })();
     }, 0);
     return () => {
       alive = false;
       window.clearTimeout(timer);
+      window.clearTimeout(failTimer);
       releaseDeck(source);
     };
   }, []);
@@ -212,7 +254,7 @@ function Desk() {
         <p className="text-[15px] font-semibold">{listening ? "Mando escuchando" : "Mando desconectado"}</p>
         {mandoUrl ? (
           <>
-            <p className="mt-1 text-[13px] leading-snug text-[#3E4C5C]">Ábrela en el celular, en la misma red Wi-Fi.</p>
+            <p className="mt-1 text-[13px] leading-snug text-[#3E4C5C]">Ábrela en el celular.</p>
             <div className="mt-3 flex justify-center rounded-xl bg-white">
               <QRCodeSVG value={mandoUrl} size={148} bgColor="#ffffff" fgColor="#1A2332" level="M" />
             </div>
