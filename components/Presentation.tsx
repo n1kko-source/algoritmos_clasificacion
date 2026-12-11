@@ -83,78 +83,33 @@ function Desk() {
   }, []);
 
   useEffect(() => {
-    const ctrl = new AbortController();
-    void fetch("/api/sala", {
-      method: "POST",
-      signal: ctrl.signal,
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        tipo: "presentacion",
-        index: nav.index,
-        step: nav.step,
-        title: slides[nav.index].title,
-        total: slides.length,
-        steps: slides[nav.index].steps,
-      }),
-    }).catch(() => undefined);
-    return () => ctrl.abort();
-  }, [nav.index, nav.step]);
-
-  useEffect(() => {
-    const ctrl = new AbortController();
-    const token = {};
-    const holder = window as Window & { __presentacionPoll?: object };
-    holder.__presentacionPoll = token;
-    let lastId = -1;
-    const run = async () => {
-      while (!ctrl.signal.aborted && holder.__presentacionPoll === token) {
-        try {
-          const res = await fetch(`/api/sala?canal=comandos&since=${lastId}&t=${Date.now()}`, {
-            signal: ctrl.signal,
-            cache: "no-store",
-          });
-          if (!res.ok) throw new Error("sala");
-          const data = (await res.json()) as { commands?: { id: number; cmd: "next" | "prev" }[]; latest?: number; mando?: boolean };
-          if (ctrl.signal.aborted || holder.__presentacionPoll !== token) return;
-          setLinked(Boolean(data.mando));
-          if (lastId < 0) lastId = data.latest ?? 0;
-          else {
-            for (const item of data.commands ?? []) {
-              if (item.id <= lastId) continue;
-              lastId = item.id;
-              if (item.cmd === "next") nextRef.current();
-              else prevRef.current();
-            }
-          }
-        } catch {
-          if (ctrl.signal.aborted) return;
-        }
-        await new Promise((resolve) => window.setTimeout(resolve, 250));
-      }
+    let stopped = false;
+    const pageHost = window.location.hostname;
+    const relayHost = pageHost === "localhost" || pageHost === "127.0.0.1" ? "127.0.0.1" : pageHost;
+    const relay = `http://${relayHost}:3010`;
+    const source = new EventSource(`${relay}/events`);
+    source.onmessage = (event) => {
+      if (event.data === "next") nextRef.current();
+      else if (event.data === "prev") prevRef.current();
+      setLinked(true);
     };
-    void run();
+    const askHost = () => {
+      if (stopped) return;
+      void fetch(`${relay}/host`, { cache: "no-store" })
+        .then((res) => res.json())
+        .then((data: { url?: string | null }) => {
+          if (data.url) setMandoUrl(data.url);
+          else window.setTimeout(askHost, 1500);
+        })
+        .catch(() => {
+          if (!stopped) window.setTimeout(askHost, 1500);
+        });
+    };
+    askHost();
     return () => {
-      ctrl.abort();
-      if (holder.__presentacionPoll === token) delete holder.__presentacionPoll;
+      stopped = true;
+      source.close();
     };
-  }, []);
-
-  useEffect(() => {
-    const ctrl = new AbortController();
-    const current = window.location.hostname;
-    const virtual = current.startsWith("192.168.56.") || current.startsWith("192.168.232.");
-    void fetch("/api/host", { signal: ctrl.signal, cache: "no-store" })
-      .then((res) => res.json())
-      .then((data: { ips?: string[] }) => {
-        const ips = data.ips ?? [];
-        const onLan = current !== "localhost" && current !== "127.0.0.1" && !virtual && ips.includes(current);
-        const ip = onLan ? current : ips[0];
-        if (!ip) return;
-        const port = window.location.port ? `:${window.location.port}` : "";
-        setMandoUrl(`http://${ip}${port}/mando.html`);
-      })
-      .catch(() => undefined);
-    return () => ctrl.abort();
   }, []);
 
   useEffect(() => {

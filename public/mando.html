@@ -11,20 +11,16 @@
     body {
       display: flex;
       flex-direction: column;
-      gap: 24px;
+      gap: 20px;
       min-height: 100dvh;
-      padding: 32px 24px calc(32px + env(safe-area-inset-bottom));
+      padding: 28px 24px calc(28px + env(safe-area-inset-bottom));
       background: #F3F6F9;
       color: #1A2332;
       font-family: system-ui, sans-serif;
       touch-action: manipulation;
     }
-    h1 { margin: 0; font-size: 32px; line-height: 1.15; font-weight: 650; }
-    .meta, .step { margin: 12px 0 0; color: #3E4C5C; font-variant-numeric: tabular-nums; font-weight: 560; }
-    .meta { font-size: 28px; }
-    .step { margin-top: 4px; font-size: 22px; }
-    .bar { margin-top: 16px; height: 10px; overflow: hidden; border-radius: 999px; background: #E4E9EF; }
-    .bar > div { height: 100%; width: 0; background: #1A2332; }
+    h1 { margin: 0; font-size: 34px; line-height: 1.15; font-weight: 650; }
+    p { margin: 10px 0 0; font-size: 20px; color: #3E4C5C; }
     button {
       flex: 1;
       border: 0;
@@ -32,7 +28,7 @@
       background: #fff;
       color: inherit;
       font: inherit;
-      font-size: 40px;
+      font-size: 42px;
       font-weight: 650;
       box-shadow: 0 1px 3px rgba(26, 35, 50, 0.08);
       touch-action: manipulation;
@@ -42,107 +38,43 @@
 </head>
 <body>
   <header>
-    <h1 id="title">Conectando</h1>
-    <p class="meta" id="count">— / —</p>
-    <p class="step" id="paso"></p>
-    <div class="bar" aria-hidden="true"><div id="progress"></div></div>
+    <h1>Mando</h1>
+    <p id="status">Conectando con el computador…</p>
   </header>
   <button id="prev" type="button">Anterior</button>
   <button id="next" type="button">Siguiente</button>
   <script>
-    var state = null;
-    var holdUntil = 0;
     var lastSent = 0;
+    var base = location.port === "3010" ? "" : "http://" + location.hostname + ":3010";
 
-    function move(current, command) {
-      if (command === "next") {
-        if (current.step + 1 < current.steps) return Object.assign({}, current, { step: current.step + 1 });
-        if (current.index + 1 < current.total) return Object.assign({}, current, { index: current.index + 1, step: 0, steps: 1, title: "…" });
-        return current;
-      }
-      if (current.step > 0) return Object.assign({}, current, { step: current.step - 1 });
-      if (current.index > 0) return Object.assign({}, current, { index: current.index - 1, step: 0, steps: 1, title: "…" });
-      return current;
-    }
-
-    function render() {
-      var title = document.getElementById("title");
-      var count = document.getElementById("count");
-      var paso = document.getElementById("paso");
-      var progress = document.getElementById("progress");
-      if (!state) {
-        title.textContent = "Abre la presentación en el computador";
-        count.textContent = "— / —";
-        paso.textContent = "";
-        progress.style.width = "0";
-        return;
-      }
-      var n = state.index + 1;
-      title.textContent = state.title;
-      count.textContent = n + " / " + state.total;
-      paso.textContent = state.steps > 1 ? "Paso " + (state.step + 1) + " de " + state.steps : "";
-      progress.style.width = (state.total > 0 ? (n / state.total) * 100 : 0) + "%";
-    }
-
-    function poll() {
-      fetch("/api/sala?canal=estado&t=" + Date.now(), { cache: "no-store" })
-        .then(function (res) { return res.json(); })
-        .then(function (data) {
-          if (Date.now() < holdUntil) return;
-          if (data && data.published && data.total > 0) {
-            state = {
-              index: data.index,
-              step: data.step,
-              steps: data.steps,
-              total: data.total,
-              title: data.title
-            };
-            render();
-          }
-        })
-        .catch(function () {})
-        .then(function () { setTimeout(poll, 700); });
-    }
-
-    function post(command, left) {
-      fetch("/api/sala", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        cache: "no-store",
-        body: JSON.stringify({ tipo: "mando", orden: command })
-      }).then(function (res) {
-        if (!res.ok) throw new Error("sala");
-      }).catch(function () {
-        if (left > 0) setTimeout(function () { post(command, left - 1); }, 180);
-      });
+    function setStatus(text) {
+      document.getElementById("status").textContent = text;
     }
 
     function send(command, minGap) {
       var now = Date.now();
       if (now - lastSent < minGap) return;
       lastSent = now;
-      holdUntil = now + 900;
-      if (state) state = move(state, command);
-      render();
-      post(command, 2);
+      fetch(base + "/" + command, { method: "POST", mode: "cors", cache: "no-store" })
+        .then(function (res) { setStatus(res.ok || res.status === 204 ? "Enviado" : "No llegó"); })
+        .catch(function () { setStatus("Sin conexión con el computador"); });
     }
 
     function bind(id, command) {
       var button = document.getElementById(id);
       button.addEventListener("pointerdown", function (event) {
         event.preventDefault();
-        send(command, 80);
+        send(command, 60);
       });
-      button.addEventListener("click", function () { send(command, 450); });
+      button.addEventListener("click", function () { send(command, 400); });
     }
 
     bind("prev", "prev");
     bind("next", "next");
-    render();
-    poll();
-    try {
-      if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(function () {});
-    } catch (error) {}
+
+    fetch(base + "/health", { cache: "no-store" })
+      .then(function (res) { setStatus(res.ok ? "Listo" : "Sin conexión con el computador"); })
+      .catch(function () { setStatus("Sin conexión con el computador"); });
   </script>
 </body>
 </html>

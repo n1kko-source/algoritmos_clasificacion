@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node dev-all.mjs",
+    "relay": "node relay.mjs",
     "build": "next build",
     "start": "next start"
   },
