@@ -102,43 +102,41 @@ function Desk() {
 
   useEffect(() => {
     const ctrl = new AbortController();
+    const token = {};
+    const holder = window as Window & { __presentacionPoll?: object };
+    holder.__presentacionPoll = token;
     let lastId = -1;
     const run = async () => {
-      while (!ctrl.signal.aborted) {
-        const timeout = new AbortController();
-        const timer = window.setTimeout(() => timeout.abort(), 2500);
-        const stopTimeout = () => timeout.abort();
-        ctrl.signal.addEventListener("abort", stopTimeout);
+      while (!ctrl.signal.aborted && holder.__presentacionPoll === token) {
         try {
           const res = await fetch(`/api/sala?canal=comandos&since=${lastId}&t=${Date.now()}`, {
-            signal: timeout.signal,
+            signal: ctrl.signal,
             cache: "no-store",
           });
           if (!res.ok) throw new Error("sala");
           const data = (await res.json()) as { commands?: { id: number; cmd: "next" | "prev" }[]; latest?: number; mando?: boolean };
-          if (ctrl.signal.aborted) return;
+          if (ctrl.signal.aborted || holder.__presentacionPoll !== token) return;
           setLinked(Boolean(data.mando));
-          if (lastId < 0) {
-            lastId = data.latest ?? 0;
-            continue;
-          }
-          for (const item of data.commands ?? []) {
-            if (item.id <= lastId) continue;
-            lastId = item.id;
-            if (item.cmd === "next") nextRef.current();
-            else prevRef.current();
+          if (lastId < 0) lastId = data.latest ?? 0;
+          else {
+            for (const item of data.commands ?? []) {
+              if (item.id <= lastId) continue;
+              lastId = item.id;
+              if (item.cmd === "next") nextRef.current();
+              else prevRef.current();
+            }
           }
         } catch {
           if (ctrl.signal.aborted) return;
-          await new Promise((resolve) => window.setTimeout(resolve, 200));
-        } finally {
-          window.clearTimeout(timer);
-          ctrl.signal.removeEventListener("abort", stopTimeout);
         }
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
       }
     };
     void run();
-    return () => ctrl.abort();
+    return () => {
+      ctrl.abort();
+      if (holder.__presentacionPoll === token) delete holder.__presentacionPoll;
+    };
   }, []);
 
   useEffect(() => {
@@ -153,7 +151,7 @@ function Desk() {
         const ip = onLan ? current : ips[0];
         if (!ip) return;
         const port = window.location.port ? `:${window.location.port}` : "";
-        setMandoUrl(`http://${ip}${port}/mando`);
+        setMandoUrl(`http://${ip}${port}/mando.html`);
       })
       .catch(() => undefined);
     return () => ctrl.abort();
@@ -239,11 +237,11 @@ function Desk() {
       {linked || !mandoUrl ? null : (
         <aside className="fixed bottom-4 left-1/2 z-20 w-[min(92vw,300px)] -translate-x-1/2 rounded-2xl bg-white px-4 py-3 text-[#1A2332] shadow-[0_10px_30px_rgba(26,35,50,0.16)]">
           <p className="text-[15px] font-semibold">Mando del celular</p>
-          <p className="mt-1 text-[13px] leading-snug text-[#3E4C5C]">Escanea con el celular, en la misma red Wi-Fi. Los botones mueven esta pantalla.</p>
+          <p className="mt-1 text-[13px] leading-snug text-[#3E4C5C]">Ábrela en el celular, en la misma red Wi-Fi. Si la escribes a mano, usa la dirección de abajo.</p>
           <div className="mt-3 flex justify-center rounded-xl bg-white">
             <QRCodeSVG value={mandoUrl} size={148} bgColor="#ffffff" fgColor="#1A2332" level="M" />
           </div>
-          <p className="mt-2 break-all text-center text-[12px] text-[#3E4C5C]">{mandoUrl}</p>
+          <p className="mt-2 break-all text-center text-[16px] font-semibold">{mandoUrl}</p>
         </aside>
       )}
     </div>

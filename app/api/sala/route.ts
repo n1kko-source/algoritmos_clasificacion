@@ -1,4 +1,4 @@
-import { comandosDesde, encolar, esperar, leer, mandoConectado, publicar, touchMando, ultimoComando } from "@/lib/sala";
+import { comandosDesde, encolar, leer, mandoConectado, publicar, touchMando, ultimoComando } from "@/lib/sala";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,14 +13,12 @@ export async function GET(request: Request) {
     if (!Number.isFinite(since) || since < 0) {
       return Response.json({ commands: [], latest: ultimoComando(), mando: mandoConectado() }, { headers });
     }
-    await esperar("comandos", () => comandosDesde(since).length > 0, request.signal, 1000);
     return Response.json(
       { commands: comandosDesde(since), latest: ultimoComando(), mando: mandoConectado() },
       { headers },
     );
   }
 
-  touchMando();
   const state = leer();
   return Response.json(
     {

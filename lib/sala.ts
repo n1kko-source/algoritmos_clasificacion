@@ -17,6 +17,7 @@ type Sala = {
   commands: Command[];
   nextCommandId: number;
   lastMando: number;
+  lastTap: number;
   stateWaiters: Wake[];
   commandWaiters: Wake[];
 };
@@ -29,6 +30,7 @@ function create(): Sala {
     commands: [],
     nextCommandId: 1,
     lastMando: 0,
+    lastTap: 0,
     stateWaiters: [],
     commandWaiters: [],
   };
@@ -45,11 +47,12 @@ function wake(waiters: Wake[]) {
 }
 
 export function touchMando() {
-  sala().lastMando = Date.now();
+  sala().lastTap = Date.now();
 }
 
 export function mandoConectado() {
-  return Date.now() - sala().lastMando < 10_000;
+  const at = sala().lastTap ?? 0;
+  return at > 0 && Date.now() - at < 10 * 60 * 1000;
 }
 
 export function publicar(input: { index: number; step: number; steps: number; title: string; total: number }) {

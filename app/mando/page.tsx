@@ -1,7 +1,5 @@
-"use client";
-
-import { Mando } from "@/components/Mando";
+import { redirect } from "next/navigation";
 
 export default function MandoPage() {
-  return <Mando />;
+  redirect("/mando.html");
 }
