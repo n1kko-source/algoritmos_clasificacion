@@ -94,6 +94,7 @@ function Desk() {
         step: nav.step,
         title: slides[nav.index].title,
         total: slides.length,
+        steps: slides[nav.index].steps,
       }),
     }).catch(() => undefined);
     return () => ctrl.abort();
@@ -104,8 +105,15 @@ function Desk() {
     let lastId = -1;
     const run = async () => {
       while (!ctrl.signal.aborted) {
+        const timeout = new AbortController();
+        const timer = window.setTimeout(() => timeout.abort(), 2500);
+        const stopTimeout = () => timeout.abort();
+        ctrl.signal.addEventListener("abort", stopTimeout);
         try {
-          const res = await fetch(`/api/sala?canal=comandos&since=${lastId}`, { signal: ctrl.signal, cache: "no-store" });
+          const res = await fetch(`/api/sala?canal=comandos&since=${lastId}&t=${Date.now()}`, {
+            signal: timeout.signal,
+            cache: "no-store",
+          });
           if (!res.ok) throw new Error("sala");
           const data = (await res.json()) as { commands?: { id: number; cmd: "next" | "prev" }[]; latest?: number; mando?: boolean };
           if (ctrl.signal.aborted) return;
@@ -115,14 +123,17 @@ function Desk() {
             continue;
           }
           for (const item of data.commands ?? []) {
+            if (item.id <= lastId) continue;
             lastId = item.id;
             if (item.cmd === "next") nextRef.current();
             else prevRef.current();
           }
-          if (typeof data.latest === "number" && data.latest > lastId) lastId = data.latest;
         } catch {
           if (ctrl.signal.aborted) return;
-          await new Promise((resolve) => window.setTimeout(resolve, 800));
+          await new Promise((resolve) => window.setTimeout(resolve, 200));
+        } finally {
+          window.clearTimeout(timer);
+          ctrl.signal.removeEventListener("abort", stopTimeout);
         }
       }
     };
@@ -131,16 +142,15 @@ function Desk() {
   }, []);
 
   useEffect(() => {
-    const host = window.location.hostname;
-    if (host !== "localhost" && host !== "127.0.0.1") {
-      setMandoUrl(`${window.location.origin}/mando`);
-      return;
-    }
     const ctrl = new AbortController();
+    const current = window.location.hostname;
+    const virtual = current.startsWith("192.168.56.") || current.startsWith("192.168.232.");
     void fetch("/api/host", { signal: ctrl.signal, cache: "no-store" })
       .then((res) => res.json())
       .then((data: { ips?: string[] }) => {
-        const ip = data.ips?.[0];
+        const ips = data.ips ?? [];
+        const onLan = current !== "localhost" && current !== "127.0.0.1" && !virtual && ips.includes(current);
+        const ip = onLan ? current : ips[0];
         if (!ip) return;
         const port = window.location.port ? `:${window.location.port}` : "";
         setMandoUrl(`http://${ip}${port}/mando`);

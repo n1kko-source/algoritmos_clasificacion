@@ -3,6 +3,7 @@ type Wake = () => void;
 type SalaState = {
   index: number;
   step: number;
+  steps: number;
   title: string;
   total: number;
   seq: number;
@@ -24,7 +25,7 @@ const globalStore = globalThis as typeof globalThis & { __presentacionSala?: Sal
 
 function create(): Sala {
   return {
-    state: { index: 0, step: 0, title: "", total: 0, seq: 0, published: false },
+    state: { index: 0, step: 0, steps: 1, title: "", total: 0, seq: 0, published: false },
     commands: [],
     nextCommandId: 1,
     lastMando: 0,
@@ -51,13 +52,14 @@ export function mandoConectado() {
   return Date.now() - sala().lastMando < 10_000;
 }
 
-export function publicar(input: { index: number; step: number; title: string; total: number }) {
+export function publicar(input: { index: number; step: number; steps: number; title: string; total: number }) {
   const room = sala();
   const current = room.state;
   if (
     current.published &&
     current.index === input.index &&
     current.step === input.step &&
+    current.steps === input.steps &&
     current.title === input.title &&
     current.total === input.total
   ) {
@@ -93,7 +95,10 @@ export function esperar(kind: "estado" | "comandos", listo: () => boolean, signa
   const room = sala();
   const waiters = kind === "estado" ? room.stateWaiters : room.commandWaiters;
   return new Promise<void>((resolve) => {
+    let settled = false;
     const finish = () => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
       signal.removeEventListener("abort", finish);
       const index = waiters.indexOf(finish);
@@ -102,6 +107,7 @@ export function esperar(kind: "estado" | "comandos", listo: () => boolean, signa
     };
     const timer = setTimeout(finish, ms);
     waiters.push(finish);
-    signal.addEventListener("abort", finish, { once: true });
+    signal.addEventListener("abort", finish);
+    if (listo()) finish();
   });
 }
