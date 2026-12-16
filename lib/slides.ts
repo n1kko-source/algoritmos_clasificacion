@@ -10,6 +10,7 @@ export const slides: Slide[] = [
   { title: "Práctica 2", steps: 1, accent: INK },
   { title: "Metodología", steps: 5, accent: INK },
   { title: "Glass. Clases y modelos", steps: 5, accent: GLASS },
+  { title: "Glass. Diez semillas", steps: 11, accent: GLASS },
   { title: "Glass. Selección", steps: 4, accent: GLASS },
   { title: "Wisconsin. Clases y modelos", steps: 4, accent: WISCONSIN },
   { title: "Wisconsin. Selector", steps: 3, accent: WISCONSIN },

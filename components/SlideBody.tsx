@@ -11,6 +11,7 @@ import {
   glassAlgorithms,
   glassBoost,
   glassClasses,
+  glassForestSeeds,
   glassWrapper,
   wisconsinAlgorithms,
   wisconsinClasses,
@@ -71,26 +72,28 @@ export function SlideBody({ index, step }: { index: number; step: number }) {
     case 2:
       return <GlassModels step={step} />;
     case 3:
-      return <GlassSelection step={step} />;
+      return <GlassSeeds step={step} />;
     case 4:
-      return <WisconsinModels step={step} />;
+      return <GlassSelection step={step} />;
     case 5:
-      return <WisconsinSelection step={step} />;
+      return <WisconsinModels step={step} />;
     case 6:
-      return <AmesTime step={step} />;
+      return <WisconsinSelection step={step} />;
     case 7:
-      return <AmesModels step={step} />;
+      return <AmesTime step={step} />;
     case 8:
-      return <ThreeWinners step={step} />;
+      return <AmesModels step={step} />;
     case 9:
-      return <Repeats step={step} />;
+      return <ThreeWinners step={step} />;
     case 10:
-      return <BestClassifiers step={step} />;
+      return <Repeats step={step} />;
     case 11:
-      return <BestEvaluators step={step} />;
+      return <BestClassifiers step={step} />;
     case 12:
-      return <BestSearches step={step} />;
+      return <BestEvaluators step={step} />;
     case 13:
+      return <BestSearches step={step} />;
+    case 14:
       return <Lessons step={step} />;
     default:
       return <Close />;
@@ -176,6 +179,59 @@ function GlassModels({ step }: { step: number }) {
           </Card>
         </Reveal>
       </div>
+    </div>
+  );
+}
+
+function GlassSeeds({ step }: { step: number }) {
+  const best = Math.max(...glassForestSeeds.map((row) => row.accuracy));
+  const worst = Math.min(...glassForestSeeds.map((row) => row.accuracy));
+  const cell = "border-b border-[#D5DEE8] px-[0.9cqw] py-[0.22cqw] align-middle leading-tight";
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-[0.65cqw]">
+      <p className={claim}>
+        RandomForest con 300 árboles. Diez repeticiones de validación cruzada estratificada de 10 pliegues.
+      </p>
+      <Card className="min-h-0 flex-1">
+        <table className="h-full w-full border-collapse text-[1.5cqw]">
+          <thead>
+            <tr>
+              <th className={th}>Semilla</th>
+              <th className={th} style={{ textAlign: "right" }}>
+                Acierto
+              </th>
+              <th className={th} style={{ textAlign: "right" }}>
+                Kappa
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {glassForestSeeds.map((row, i) => {
+              const visible = step > i;
+              const tone = row.accuracy === best ? BETTER : row.accuracy === worst ? WORSE : "#1A2332";
+              return (
+                <tr key={row.seed} className={i % 2 === 1 ? "bg-[#F7F9FB]" : undefined}>
+                  {([String(row.seed), formatPct(row.accuracy), formatKappa(row.kappa)] as const).map((value, column) => (
+                    <td key={value} className={cell} style={{ textAlign: column === 0 ? "left" : "right" }}>
+                      <span
+                        className={`font-semibold tabular-nums transition-opacity duration-300 ${visible ? "opacity-100" : "opacity-0"}`}
+                        style={{ color: tone }}
+                        aria-hidden={!visible}
+                      >
+                        {value}
+                      </span>
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </Card>
+      <p className={`${claim} ${step >= glassForestSeeds.length ? "" : "invisible"}`}>
+        La media de las diez es 79,77 %. La más alta es 81,31 % (174 de 214) y kappa 0,743, en las semillas 6 y 8. La
+        más baja es la semilla 3, con 76,64 %.
+      </p>
     </div>
   );
 }

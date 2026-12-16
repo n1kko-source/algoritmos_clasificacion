@@ -30,6 +30,20 @@ export const glassAlgorithms: Scored[] = [
   { label: "AdaBoost", accuracy: 77.47663551401868, kappa: 0.6913702175873797 },
 ];
 
+/** RandomForest −I 300. One stratified 10-fold cross-validation per seed. Glass. */
+export const glassForestSeeds: { seed: number; accuracy: number; kappa: number }[] = [
+  { seed: 1, accuracy: 79.91, kappa: 0.722 },
+  { seed: 2, accuracy: 79.44, kappa: 0.717 },
+  { seed: 3, accuracy: 76.64, kappa: 0.68 },
+  { seed: 4, accuracy: 78.5, kappa: 0.705 },
+  { seed: 5, accuracy: 79.44, kappa: 0.717 },
+  { seed: 6, accuracy: 81.31, kappa: 0.743 },
+  { seed: 7, accuracy: 80.37, kappa: 0.73 },
+  { seed: 8, accuracy: 81.31, kappa: 0.743 },
+  { seed: 9, accuracy: 80.37, kappa: 0.731 },
+  { seed: 10, accuracy: 80.37, kappa: 0.73 },
+];
+
 export const glassClasses: CountBar[] = [
   { label: "1", value: 70 },
   { label: "2", value: 76 },
